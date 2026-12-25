@@ -139,10 +139,12 @@ describe("pinned Robinhood Chain receipts", () => {
     expect(BigInt(launch.transaction.value)).toBeGreaterThan(0n);
   });
 
-  it("decodes every escrow credit to the recipient, asset, payer and amount that moved on chain", () => {
+  it("decodes every escrow credit, matching token credits to the transfers that paid them", () => {
     const escrow = robinhoodMainnet.contracts.feeEscrow;
-    const seen = { Credited: 0, CreditedToken: 0 };
-    for (const { receipt } of Object.values(fixture.receipts)) {
+    const seen = { Credited: 0, CreditedToken: 0, paidOut: 0 };
+    // Two verifiers pin the same transaction; read each one once.
+    const distinct = new Map(Object.values(fixture.receipts).map((pinned) => [pinned.transactionHash, pinned.receipt]));
+    for (const receipt of distinct.values()) {
       const transfers = receipt.logs.filter((log) => log.topics[0] === TRANSFER_TOPIC && log.topics.length === 3);
       for (const log of receipt.logs) {
         if (getAddress(log.address) !== escrow || !CREDIT_TOPICS.has(log.topics[0])) continue;
@@ -153,22 +155,29 @@ describe("pinned Robinhood Chain receipts", () => {
             && addressWord(transfer.topics[1]!) === depositor
             && addressWord(transfer.topics[2]!) === escrow
             && BigInt(transfer.data) === amount), `no matching transfer into escrow for ${recipient}`).toBe(true);
+          expect(recipient).toBe(addressWord(log.topics[1]!));
           expect([token, depositor, escrow]).not.toContain(recipient);
+          // Where the credit is claimed in the same transaction, the payout names the recipient.
+          if (transfers.some((transfer) => getAddress(transfer.address) === token
+            && addressWord(transfer.topics[1]!) === escrow
+            && addressWord(transfer.topics[2]!) === recipient
+            && BigInt(transfer.data) === amount)) seen.paidOut += 1;
           seen.CreditedToken += 1;
         } else {
           expect(event.eventName).toBe("Credited");
           if (event.eventName !== "Credited") continue;
           const { recipient, depositor, amount } = event.args;
-          // The native payer is the curve, which logs in the same receipt; the recipient does not.
+          // Native transfers emit no log. The payer is the curve, which logs in the same receipt; the recipient does not.
           const emitters = receipt.logs.map((entry) => getAddress(entry.address));
           expect(emitters).toContain(depositor);
+          expect(recipient).toBe(addressWord(log.topics[1]!));
           expect(emitters).not.toContain(recipient);
           expect(amount).toBe(BigInt(log.data));
           seen.Credited += 1;
         }
       }
     }
-    expect(seen).toEqual({ Credited: 2, CreditedToken: 8 });
+    expect(seen).toEqual({ Credited: 2, CreditedToken: 6, paidOut: 1 });
   });
 
   it("tells the launching contract from the wallet that receives the opening buy", () => {

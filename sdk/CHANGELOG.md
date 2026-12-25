@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Tighten tests that still passed when the code they cover was broken.
+- Check fee escrow credits and the launch caller against real Robinhood Chain receipts.
 
 ## 0.9.0
 

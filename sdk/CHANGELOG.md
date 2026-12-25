@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Tighten tests that still passed when the code they cover was broken.
+
 ## 0.9.0
 
 - Own launch address prediction and exemption capacity at the protocol boundary.

@@ -57,6 +57,21 @@ assert.deepEqual(hookEvents.map(canonicalEvent), selectEvents(ponsMemeHookAbi, [
 assert.deepEqual(escrowEvents.map(canonicalEvent), selectEvents(ponsFeeEscrowAbi, ["Claimed", "ClaimedToken", "Credited", "CreditedToken"]));
 assert.deepEqual(vaultEvents.map(canonicalEvent), selectEvents(ponsBuybackVaultAbi, ["Locked", "Released", "CreatorRecipientUpdated"]));
 assert.deepEqual(tokenEvents.map(canonicalEvent), selectEvents(ponsTokenAbi, ["Transfer"]));
+
+// The artifacts are generated from the exported ABIs, so also compare those
+// ABIs with the checked-in Solidity event declarations.
+for (const [abi, path] of [
+  [ponsFactoryAbi, "src/v2/PonsV2LaunchFactory.sol"],
+  [ponsCurveAbi, "src/v2/PonsV2BondingCurve.sol"],
+  [ponsMemeHookAbi, "src/v2/hooks/PonsV2MemeHook.sol"],
+  [ponsBuybackVaultAbi, "src/v2/PonsV2BuybackVault.sol"],
+  [ponsTokenAbi, "lib/openzeppelin-contracts/contracts/token/ERC20/IERC20.sol"],
+]) {
+  const declared = solidityEvents(await readFile(new URL(`../../contractsV2/${path}`, import.meta.url), "utf8"));
+  for (const event of abi.filter((item) => item.type === "event").map(canonicalEvent)) {
+    assert.deepEqual(event, declared.get(event.name), `${event.name} must match its declaration in ${path}`);
+  }
+}
 assert.deepEqual(poolManagerEvents.map(canonicalEvent), [{
   name: "Initialize",
   anonymous: false,
@@ -101,6 +116,18 @@ function selectEvents(abi, names) {
     assert.ok(event, `Missing ${name} from exported ABI`);
     return canonicalEvent(event);
   });
+}
+
+function solidityEvents(source) {
+  const code = source.replace(/\/\*[^]*?\*\/|\/\/.*/g, "");
+  return new Map([...code.matchAll(/\bevent\s+(\w+)\s*\(([^)]*)\)\s*(anonymous)?\s*;/g)].map(([, name, inputs, anonymous]) => [name, {
+    name,
+    anonymous: anonymous !== undefined,
+    inputs: inputs.split(",").map((input) => {
+      const words = input.trim().split(/\s+/);
+      return { name: words.at(-1), type: words[0] === "PoolId" ? "bytes32" : words[0], indexed: words.includes("indexed") };
+    }),
+  }]));
 }
 
 function canonicalEvent(event) {

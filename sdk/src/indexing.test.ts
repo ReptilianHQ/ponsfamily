@@ -36,20 +36,28 @@ describe("Pons indexing manifest", () => {
         },
       }],
     }]);
-    expect(manifest.sources).toContainEqual(expect.objectContaining({
-      kind: "shared",
-      selection: "verified-pool-ids",
-      filterAt: "ingestion",
-      emptySelection: "no-subscription",
-      contract: "UniswapV4PoolManager",
-      address: robinhoodMainnet.contracts.poolManager,
-    }));
-    expect(manifest.sources).toContainEqual({
-      kind: "dynamic",
-      startFrom: "discovery-block",
-      contract: "PonsV2Curve",
-      registeredBy: { contract: "PonsV2Factory", event: "TokenLaunched", addressParameter: "curve" },
-    });
+    const { contracts, startBlock } = robinhoodMainnet;
+    const fixed = { kind: "fixed", startBlock };
+    const dynamic = { kind: "dynamic", startFrom: "discovery-block" };
+    const launched = { contract: "PonsV2Factory", event: "TokenLaunched" };
+    expect(manifest.sources).toEqual([
+      { ...fixed, contract: "PonsV2Forwarder", address: contracts.forwarder, expectedRuntimeCodeHash: robinhoodMainnet.forwarderRuntimeCodeHash },
+      { ...fixed, contract: "PonsV2Factory", address: contracts.factory, expectedRuntimeCodeHash: robinhoodMainnet.factoryRuntimeCodeHash },
+      { ...fixed, contract: "PonsV2MemeHook", address: contracts.memeHook, expectedRuntimeCodeHash: robinhoodMainnet.memeHookRuntimeCodeHash },
+      { ...fixed, contract: "PonsV2FeeEscrow", address: contracts.feeEscrow, expectedRuntimeCodeHash: robinhoodMainnet.feeEscrowRuntimeCodeHash },
+      { ...fixed, contract: "PonsV2BuybackVault", address: contracts.buybackVault, expectedRuntimeCodeHash: robinhoodMainnet.buybackVaultRuntimeCodeHash },
+      {
+        kind: "shared",
+        selection: "verified-pool-ids",
+        filterAt: "ingestion",
+        emptySelection: "no-subscription",
+        contract: "UniswapV4PoolManager",
+        address: contracts.poolManager,
+        startBlock,
+      },
+      { ...dynamic, contract: "PonsV2Curve", registeredBy: { ...launched, addressParameter: "curve" } },
+      { ...dynamic, contract: "PonsLaunchToken", registeredBy: { ...launched, addressParameter: "token" } },
+    ]);
   });
 
   it("is deeply immutable", () => {

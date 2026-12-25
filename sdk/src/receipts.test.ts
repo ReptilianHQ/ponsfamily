@@ -135,6 +135,9 @@ describe("receipt verification", () => {
     const request = { to: curve, value: 7n, data: "0x1234" as const };
     const transaction = { from: account, to: curve, value: 7n, input: "0x1234" as const };
     expect(() => assertConfirmedTransaction(transaction, request, account)).not.toThrow();
+    expect(() => assertConfirmedTransaction({ ...transaction, to: account }, request, account)).toThrow(expect.objectContaining({ code: "UNEXPECTED_TARGET" }));
+    expect(() => assertConfirmedTransaction({ ...transaction, to: null }, request, account)).toThrow(expect.objectContaining({ code: "UNEXPECTED_TARGET" }));
+    expect(() => assertConfirmedTransaction({ ...transaction, from: curve }, request, account)).toThrow(expect.objectContaining({ code: "UNEXPECTED_SENDER" }));
     expect(() => assertConfirmedTransaction({ ...transaction, value: 8n }, request, account)).toThrow(/value mismatch/);
     expect(() => assertConfirmedTransaction({ ...transaction, input: "0xabcd" }, request, account)).toThrow(/input mismatch/);
   });

@@ -6,6 +6,56 @@ import { GraduationPhase, derivePonsGraduatedPoolId, readBuybackVest, readFeeEsc
 const token = getAddress("0x1111111111111111111111111111111111111111");
 const curve = getAddress("0x2222222222222222222222222222222222222222");
 
+function indexingFixture(overrides: { curve?: Record<string, unknown>; launch?: Record<string, unknown> } = {}) {
+  const config = {
+    supply: 1_000n,
+    curveFeeBps: 100,
+    phantomQuote: 250n,
+    graduationThreshold: 500n,
+    poolFee: 10_000,
+    tickSpacing: 200,
+    enabled: true,
+  };
+  const policy = {
+    protocolFeeRecipient: token,
+    protocolFeeShareBps: 3_000,
+    buybackBurnBps: 2_000,
+    hookFeeBps: 100,
+    maxInternalPriceImpactBps: 500,
+  };
+  const launch = {
+    token,
+    curve,
+    deployer: token,
+    creatorFeeRecipient: token,
+    pairToken: zeroAddress,
+    graduationThreshold: 500n,
+    poolFee: 10_000,
+    tickSpacing: 200,
+    creatorTaxBps: 50,
+    buybackEnabled: true,
+    phase: GraduationPhase.NotGraduated,
+    sweptQuote: 0n,
+    sweptTokens: 0n,
+    sweptAt: 0n,
+    exists: true,
+    ...overrides.launch,
+  };
+  const curveReads: Record<string, unknown> = {
+    token, pairToken: zeroAddress, feeBps: 100n, phantomQuote: 250n, graduationThreshold: 500n, ...overrides.curve,
+  };
+  const readContract = vi.fn(async ({ functionName, blockNumber }: { functionName: string; blockNumber?: bigint }) => {
+    expect(blockNumber).toBe(123n);
+    if (functionName in curveReads) return curveReads[functionName];
+    if (functionName === "getLaunchedToken") return launch;
+    if (functionName === "getLaunchConfig") return config;
+    if (functionName === "getLaunchFeePolicy") return policy;
+    throw new Error(`Unexpected read ${functionName}`);
+  });
+  const client = { getBlockNumber: vi.fn(), readContract } as unknown as PublicClient;
+  return { client, readContract, config, policy, launch };
+}
+
 describe("Pons reads", () => {
   it("rejects an implausible launch config count before allocating", async () => {
     const client = {
@@ -67,52 +117,7 @@ describe("Pons reads", () => {
   });
 
   it("reads and validates an indexing snapshot at one historical block", async () => {
-    const config = {
-      supply: 1_000n,
-      curveFeeBps: 100,
-      phantomQuote: 250n,
-      graduationThreshold: 500n,
-      poolFee: 10_000,
-      tickSpacing: 200,
-      enabled: true,
-    };
-    const policy = {
-      protocolFeeRecipient: token,
-      protocolFeeShareBps: 3_000,
-      buybackBurnBps: 2_000,
-      hookFeeBps: 100,
-      maxInternalPriceImpactBps: 500,
-    };
-    const launch = {
-      token,
-      curve,
-      deployer: token,
-      creatorFeeRecipient: token,
-      pairToken: zeroAddress,
-      graduationThreshold: 500n,
-      poolFee: 10_000,
-      tickSpacing: 200,
-      creatorTaxBps: 50,
-      buybackEnabled: true,
-      phase: GraduationPhase.NotGraduated,
-      sweptQuote: 0n,
-      sweptTokens: 0n,
-      sweptAt: 0n,
-      exists: true,
-    };
-    const readContract = vi.fn(async ({ functionName, blockNumber }: { functionName: string; blockNumber?: bigint }) => {
-      expect(blockNumber).toBe(123n);
-      if (functionName === "getLaunchedToken") return launch;
-      if (functionName === "getLaunchConfig") return config;
-      if (functionName === "getLaunchFeePolicy") return policy;
-      if (functionName === "token") return token;
-      if (functionName === "pairToken") return zeroAddress;
-      if (functionName === "feeBps") return 100n;
-      if (functionName === "phantomQuote") return 250n;
-      if (functionName === "graduationThreshold") return 500n;
-      throw new Error(`Unexpected read ${functionName}`);
-    });
-    const client = { getBlockNumber: vi.fn(), readContract } as unknown as PublicClient;
+    const { client, readContract, config, policy, launch } = indexingFixture();
 
     await expect(readLaunchIndexingSnapshotAtBlock(
       client,
@@ -131,6 +136,21 @@ describe("Pons reads", () => {
       policy,
     });
     expect(readContract).toHaveBeenCalledTimes(8);
+  });
+
+  it.each([
+    ["curve.token", { curve: { token: curve } }],
+    ["curve.pairToken", { curve: { pairToken: curve } }],
+    ["curve.feeBps", { curve: { feeBps: 101n } }],
+    ["curve.graduationThreshold", { curve: { graduationThreshold: 501n } }],
+    ["launch.poolKey", { launch: { poolFee: 3_000 } }],
+    ["launch.poolKey", { launch: { tickSpacing: 60 } }],
+    ["curve.economics", { curve: { phantomQuote: 251n } }],
+    ["curve.economics", { curve: { graduationThreshold: 501n }, launch: { graduationThreshold: 501n } }],
+  ])("rejects an indexing snapshot with a mismatched %s", async (path, overrides) => {
+    const { client } = indexingFixture(overrides);
+    await expect(readLaunchIndexingSnapshotAtBlock(client, robinhoodMainnet, token, 0n, { blockNumber: 123n }))
+      .rejects.toMatchObject({ code: "POINTER_MISMATCH", path });
   });
 
   it("derives one token-order-independent graduated pool identity", () => {
@@ -152,10 +172,15 @@ describe("Pons reads", () => {
 
   it("reads escrow claims and buyback vesting at a pinned block", async () => {
     const quote = getAddress("0x3333333333333333333333333333333333333333");
-    const readContract = vi.fn(async ({ functionName, args, blockNumber }: { functionName: string; args: readonly unknown[]; blockNumber?: bigint }) => {
+    const readContract = vi.fn(async ({ address, functionName, args, blockNumber }: { address: string; functionName: string; args: readonly unknown[]; blockNumber?: bigint }) => {
       expect(blockNumber).toBe(123n);
-      if (functionName === "balanceOf") return 5n;
-      if (functionName === "balanceOfToken") return args[1] === quote ? 7n : 0n;
+      if (functionName.startsWith("balanceOf")) {
+        expect(address).toBe(robinhoodMainnet.contracts.feeEscrow);
+        expect(args).toEqual(functionName === "balanceOf" ? [account] : [account, quote]);
+        return functionName === "balanceOf" ? 5n : 7n;
+      }
+      expect(address).toBe(robinhoodMainnet.contracts.buybackVault);
+      expect(args).toEqual([token]);
       if (functionName === "totalLocked") return 100n;
       if (functionName === "totalReleased") return 20n;
       if (functionName === "vestedAmount") return 30n;

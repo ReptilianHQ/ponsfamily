@@ -99,6 +99,13 @@ test('rechecks the channel immediately before repair and rejects a racing newer 
   assert.equal(channelReads, 2);
 });
 
+test('rejects a new publication whose downloaded tarball bytes differ', async () => {
+  const f = registryFixture();
+  f.io.download = () => Buffer.from('corrupted download');
+  await assert.rejects(publishVerified(record(), f.io), /downloaded registry tarball differs/);
+  assert.deepEqual(f.writes, ['publish']);
+});
+
 test('rejects downloaded tarball bytes that do not match an existing immutable release', async () => {
   const f = registryFixture();
   f.entries.set('@reptilianhq/sdk@1.2.3', metadata(record()));

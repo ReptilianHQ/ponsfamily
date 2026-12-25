@@ -20,12 +20,17 @@ describe('launch boundary', () => {
   });
   it('binds prediction to the selected block, deployment, economics and initiating wallet', async () => {
     const policy = { protocolFeeRecipient: launcher, protocolFeeShareBps: 100, buybackBurnBps: 0, hookFeeBps: 0, maxInternalPriceImpactBps: 0 };
+    const metadata = { logo: 'https://logo', description: 'About',
+      socials: { twitter: 'tw', telegram: 'tg', discord: 'dc', website: 'web', farcaster: 'fc' } };
     const readContract = vi.fn().mockResolvedValueOnce(policy).mockResolvedValueOnce([launcher, zeroAddress]);
     expect(await predictLaunchAddresses({ readContract } as unknown as PublicClient, robinhoodMainnet,
-      { launcher, token, terms })).toEqual([launcher, zeroAddress]);
+      { launcher, token: { ...token, ...metadata, buybackEnabled: true }, terms })).toEqual([launcher, zeroAddress]);
     expect(readContract.mock.calls[0][0]).toMatchObject({ address: robinhoodMainnet.contracts.memeHook, functionName: 'currentFeePolicy', blockNumber: 123n });
-    expect(readContract.mock.calls[1][0]).toMatchObject({ address: robinhoodMainnet.contracts.launchDeployer, functionName: 'predictLaunchAddresses', blockNumber: 123n,
-      args: [{ originalDeployer: launcher, creatorFeeRecipient: launcher, policy, pairToken: zeroAddress, phantomQuote: 100n, graduationThreshold: 200n, supply: 1000n, creatorTaxBps: 10n }] });
+    expect(readContract.mock.calls[1][0]).toMatchObject({ address: robinhoodMainnet.contracts.launchDeployer, functionName: 'predictLaunchAddresses', blockNumber: 123n });
+    const { memeHook, feeEscrow, buybackVault } = robinhoodMainnet.contracts;
+    expect(readContract.mock.calls[1][0].args).toEqual([{ originalDeployer: launcher, creatorFeeRecipient: launcher, policy,
+      feePolicy: memeHook, feeEscrow, buybackVault, pairToken: zeroAddress, phantomQuote: 100n, graduationThreshold: 200n,
+      supply: 1000n, curveFeeBps: 50n, creatorTaxBps: 10n, buybackEnabled: true, salt: digest, name: 'Token', symbol: 'TKN', ...metadata }]);
   });
   it('rejects stale economics before any read', async () => {
     const readContract = vi.fn();

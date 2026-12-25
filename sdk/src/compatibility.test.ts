@@ -64,6 +64,10 @@ describe("deployment compatibility", () => {
     for (const call of vi.mocked(client.readContract).mock.calls) {
       expect(call[0]).toMatchObject({ blockNumber: 123n });
     }
+    expect(client.getBytecode).toHaveBeenCalledTimes(5);
+    for (const call of vi.mocked(client.getBytecode).mock.calls) {
+      expect(call[0]).toMatchObject({ blockNumber: 123n });
+    }
   });
 
   it("fails closed on the wrong chain before reading bytecode", async () => {
@@ -75,23 +79,17 @@ describe("deployment compatibility", () => {
     expect(client.getBytecode).not.toHaveBeenCalled();
   });
 
-  it("fails closed on missing or changed factory code", async () => {
+  it.each(["factory", "forwarder", "memeHook", "feeEscrow", "buybackVault"] as const)("fails closed on missing or changed %s code", async (name) => {
     const target = deployment();
-    const missingClient = compatibleClient(target);
-    vi.mocked(missingClient.getBytecode).mockResolvedValue(undefined);
-    await expect(assertCompatibleDeployment(missingClient, target)).rejects.toMatchObject({ code: "CODE_MISSING" });
-
-    const changedClient = compatibleClient(target);
-    vi.mocked(changedClient.getBytecode).mockResolvedValue("0x6001");
-    await expect(assertCompatibleDeployment(changedClient, target)).rejects.toMatchObject({ code: "CODE_HASH_MISMATCH" });
-
-    const changedForwarderClient = compatibleClient(target);
-    vi.mocked(changedForwarderClient.getBytecode).mockImplementation(async ({ address }) =>
-      address === target.contracts.forwarder ? "0x6002" : factoryBytecode);
-    await expect(assertCompatibleDeployment(changedForwarderClient, target)).rejects.toMatchObject({
-      code: "CODE_HASH_MISMATCH",
-      path: "contracts.forwarder",
-    });
+    for (const [bytecode, code] of [[undefined, "CODE_MISSING"], ["0x60ff", "CODE_HASH_MISMATCH"]] as const) {
+      const compatible = compatibleClient(target);
+      const client = {
+        ...compatible,
+        getBytecode: async (args: Parameters<PublicClient["getBytecode"]>[0]) =>
+          args.address === target.contracts[name] ? bytecode : compatible.getBytecode(args),
+      } as unknown as PublicClient;
+      await expect(assertCompatibleDeployment(client, target)).rejects.toMatchObject({ code, path: `contracts.${name}` });
+    }
   });
 
   it("reports a changed factory dependency by its stable path", async () => {

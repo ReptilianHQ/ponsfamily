@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - "sdk/**"
+      - "contractsV2/**"
       - ".github/workflows/sdk.yml"
       - ".github/workflows/sdk-release.yml"
   workflow_dispatch:

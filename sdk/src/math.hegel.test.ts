@@ -30,6 +30,11 @@ describe("Pons curve math properties", () => {
       const amountIn = getAmountIn(amountOut, reserveIn, reserveOut, feeBps);
 
       expect(getAmountOut(amountIn, reserveIn, reserveOut, feeBps)).toBeGreaterThanOrEqual(amountOut);
+      // The contract rounds as floor(numerator / denominator) + 1.
+      const numerator = amountOut * reserveIn * 10_000n;
+      const denominator = (reserveOut - amountOut) * (10_000n - feeBps);
+      expect((amountIn - 1n) * denominator).toBeLessThanOrEqual(numerator);
+      expect(amountIn * denominator).toBeGreaterThan(numerator);
     }, HEGEL_SETTINGS);
   });
 
@@ -81,7 +86,7 @@ describe("Pons curve math properties", () => {
     }, HEGEL_SETTINGS);
   });
 
-  it("never lets independently rounded sell fees increase gross output", () => {
+  it("deducts independently floored sell fees from gross output", () => {
     hegel.test((tc) => {
       const amountIn = tc.draw(gs.bigIntegers({ minValue: 1n, maxValue: MAX_AMOUNT }));
       const quoteReserve = tc.draw(gs.bigIntegers({ minValue: 1n, maxValue: MAX_AMOUNT }));
@@ -92,6 +97,7 @@ describe("Pons curve math properties", () => {
 
       const net = quoteCurveSell({ amountIn, quoteReserve, tokenReserve, feeBps, creatorTaxBps });
 
+      expect(net).toBe(gross - gross * feeBps / 10_000n - gross * creatorTaxBps / 10_000n);
       expect(net).toBeGreaterThanOrEqual(0n);
       expect(net).toBeLessThanOrEqual(gross);
     }, HEGEL_SETTINGS);

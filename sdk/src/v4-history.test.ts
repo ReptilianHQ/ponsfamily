@@ -42,18 +42,27 @@ describe('canonical Pons v4 history evidence', () => {
     expect(verifyPonsV4HistoryMembership(anchor, evidence())).toMatchObject({ poolId, key, token, creator });
   });
   it.each(['initialization', 'registration', 'graduation'] as const)('rejects foreign, orphaned, reverted or mismatched %s evidence', name => {
-    for (const patch of [{ chainId: 1 }, { removed: true }, { blockHash: transactionHash }, { transactionHash: hash },
-      { blockNumber: anchor.blockNumber + 1n }, { transactionStatus: 'reverted' }, { logIndex: -1 }, { address: token }]) {
+    for (const [patch, path] of [[{ chainId: 1 }, 'log.status'], [{ removed: true }, 'log.status'], [{ blockHash: transactionHash }, 'transaction.join'],
+      [{ transactionHash: hash }, 'transaction.join'], [{ blockNumber: deployment.startBlock + 11n }, 'transaction.join'],
+      [{ transactionStatus: 'reverted' }, 'log.status'], [{ logIndex: -1 }, 'log.identity'], [{ address: token }, name === 'registration' ? 'address' : `${name}.address`]] as const) {
       const sample = evidence(); Object.assign(sample[name], patch);
-      expect(() => verifyPonsV4HistoryMembership(anchor, sample)).toThrow();
+      expect(() => verifyPonsV4HistoryMembership(anchor, sample)).toThrow(expect.objectContaining({ path }));
+    }
+  });
+  it('rejects a consistent transaction outside the anchored block range', () => {
+    for (const blockNumber of [deployment.startBlock - 1n, anchor.blockNumber + 1n]) {
+      const sample = evidence();
+      for (const log of Object.values(sample)) log.blockNumber = blockNumber;
+      expect(() => verifyPonsV4HistoryMembership(anchor, sample)).toThrow(expect.objectContaining({ path: 'log.blockNumber' }));
     }
   });
   it('rejects misordered, wrong-pool, wrong-token and malformed companion events', () => {
     const sample = evidence();
-    expect(() => verifyPonsV4HistoryMembership(anchor, { ...sample, initialization: { ...sample.initialization, logIndex: 8 } })).toThrow();
-    expect(() => verifyPonsV4HistoryMembership(anchor, { ...sample, initialization: { ...sample.initialization, topics: [sample.initialization.topics[0], hash, ...sample.initialization.topics.slice(2)] } })).toThrow();
-    expect(() => verifyPonsV4HistoryMembership(anchor, { ...sample, graduation: { ...sample.graduation, topics: encodeEventTopics({ abi: ponsFactoryAbi, eventName: 'PoolGraduated', args: { token: creator } }) as Hex[] } })).toThrow();
-    expect(() => verifyPonsV4HistoryMembership(anchor, { ...sample, graduation: { ...sample.graduation, data: '0x' } })).toThrow();
+    expect(() => verifyPonsV4HistoryMembership(anchor, { ...sample, initialization: { ...sample.initialization, logIndex: 8 } })).toThrow(expect.objectContaining({ path: 'event.order' }));
+    expect(() => verifyPonsV4HistoryMembership(anchor, { ...sample, graduation: { ...sample.graduation, logIndex: 2 }, initialization: { ...sample.initialization, logIndex: 1 } })).toThrow(expect.objectContaining({ path: 'event.order' }));
+    expect(() => verifyPonsV4HistoryMembership(anchor, { ...sample, initialization: { ...sample.initialization, topics: [sample.initialization.topics[0], hash, ...sample.initialization.topics.slice(2)] } })).toThrow(expect.objectContaining({ path: 'initialization.poolId' }));
+    expect(() => verifyPonsV4HistoryMembership(anchor, { ...sample, graduation: { ...sample.graduation, topics: encodeEventTopics({ abi: ponsFactoryAbi, eventName: 'PoolGraduated', args: { token: creator } }) as Hex[] } })).toThrow(expect.objectContaining({ path: 'graduation.token' }));
+    expect(() => verifyPonsV4HistoryMembership(anchor, { ...sample, graduation: { ...sample.graduation, data: '0x' } })).toThrow(expect.objectContaining({ code: 'INVALID_ARGUMENT', message: 'Malformed Pons history event' }));
   });
   it('rejects a foreign or changed compatibility anchor', () => {
     for (const patch of [{ chainId: 1 }, { deploymentId: 'other' }, { factoryCodeHash: hash }, { hookCodeHash: hash }, { proofVersion: 'other' },
@@ -74,7 +83,9 @@ describe('canonical Pons v4 history evidence', () => {
     client.readContract.mockResolvedValue(deployment.contracts.factory);
     client.getBlock.mockResolvedValueOnce({ hash }).mockResolvedValueOnce({ hash: transactionHash });
     await expect(readPonsV4HistoryAnchor(client as unknown as PublicClient, options)).rejects.toMatchObject({ path: 'anchor.changed' });
-    client.getBytecode.mockResolvedValue('0x6003');
+    client.getBytecode.mockImplementation(async ({ address }) => address === deployment.contracts.factory ? '0x6001' : '0x6003');
+    await expect(readPonsV4HistoryAnchor(client as unknown as PublicClient, options)).rejects.toMatchObject({ path: 'hook.creationCode' });
+    client.getBytecode.mockImplementation(async ({ address }) => address === deployment.contracts.factory ? '0x6003' : '0x6002');
     await expect(readPonsV4HistoryAnchor(client as unknown as PublicClient, options)).rejects.toMatchObject({ path: 'factory.creationCode' });
   });
 });

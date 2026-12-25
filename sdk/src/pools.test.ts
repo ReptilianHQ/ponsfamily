@@ -68,14 +68,14 @@ describe("derivePonsPoolId", () => {
     expect(ids.size).toBe(3);
   });
 
-  it("accepts a negative tick spacing", () => {
+  it("encodes a negative tick spacing as signed", () => {
     // int24 is signed. Encoding it unsigned would not throw, it would silently
     // produce a different id.
-    expect(() => derivePonsPoolId(robinhoodMainnet, {
+    expect(derivePonsPoolId(robinhoodMainnet, {
       token: "0x1111111111111111111111111111111111111111",
-      pairToken: "0x2222222222222222222222222222222222222222",
-      fee: 3_000n, tickSpacing: -60n,
-    })).not.toThrow();
+      pairToken: "0x0000000000000000000000000000000000000000",
+      fee: 10_000n, tickSpacing: -200n,
+    })).toBe("0x8d7049f57226d75b11f91f77fe7080224efa7a7953dbf94f9b2c4c681c222767");
   });
 
   it("rejects out-of-range fee and tick spacing rather than truncating", () => {

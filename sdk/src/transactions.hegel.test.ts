@@ -238,6 +238,10 @@ describe("Pons transaction construction properties", () => {
       const logo = drawPaddedText(tc, "https://logo/");
       const description = drawPaddedText(tc, "desc ");
       const twitter = drawPaddedText(tc, "@p");
+      const telegram = drawPaddedText(tc, "t.me/");
+      const discord = drawPaddedText(tc, "discord/");
+      const website = drawPaddedText(tc, "https://site/");
+      const farcaster = drawPaddedText(tc, "fc/");
       const withOpeningBuy = tc.draw(gs.booleans());
       const pairToken = withOpeningBuy ? zeroAddress : drawAddress(tc, 0n);
       const snipeTaxExemptions = drawAddresses(tc, withOpeningBuy ? 31 : 32);
@@ -251,7 +255,7 @@ describe("Pons transaction construction properties", () => {
           symbol: symbol.raw,
           logo: logo.raw,
           description: description.raw,
-          socials: { twitter: twitter.raw },
+          socials: { twitter: twitter.raw, telegram: telegram.raw, discord: discord.raw, website: website.raw, farcaster: farcaster.raw },
           creatorTaxBps,
           buybackEnabled,
           creatorFeeRecipient,
@@ -272,7 +276,9 @@ describe("Pons transaction construction properties", () => {
         symbol: symbol.trimmed,
         logo: logo.trimmed,
         description: description.trimmed,
-        socials: { twitter: twitter.trimmed, telegram: "", discord: "", website: "", farcaster: "" },
+        socials: {
+          twitter: twitter.trimmed, telegram: telegram.trimmed, discord: discord.trimmed, website: website.trimmed, farcaster: farcaster.trimmed,
+        },
         creatorFeeRecipient,
         creatorTaxBps,
         buybackEnabled,

@@ -49,7 +49,9 @@ test("refuses candidates after the stable version is published", () => {
     refType: "branch",
     refName: "release/v0.1.0",
     packageVersion: "0.1.0",
+    sourceSha: "accepted-source",
     publishedVersions: ["0.1.0-rc.2", "0.1.0"],
+    publishedCandidates: [{ version: "0.1.0-rc.2", gitHead: "accepted-source" }],
   }), /already published/);
 });
 
@@ -60,15 +62,15 @@ test("plans a final release from the matching stable tag", () => {
   );
 });
 
-for (const candidate of [
-  { refType: "branch", refName: "release/v0.1.1", packageVersion: "0.1.0" },
-  { refType: "branch", refName: "release/v0.1.0-rc", packageVersion: "0.1.0" },
-  { refType: "tag", refName: "v0.1.0-rc", packageVersion: "0.1.0" },
-  { refType: "tag", refName: "sdk-v0.1.0", packageVersion: "0.1.0" },
-  { refType: "tag", refName: "v0.1.1", packageVersion: "0.1.0" },
-  { refType: "tag", refName: "v0.1.0", packageVersion: "0.1.0-rc" },
+for (const [candidate, expected] of [
+  [{ refType: "branch", refName: "release/v0.1.1", packageVersion: "0.1.0" }, /RC branch version 0\.1\.1 does not match/],
+  [{ refType: "branch", refName: "release/v0.1.0-rc", packageVersion: "0.1.0" }, /require a release\/vX\.Y\.Z branch/],
+  [{ refType: "tag", refName: "v0.1.0-rc", packageVersion: "0.1.0" }, /Final release tag must be v0\.1\.0;/],
+  [{ refType: "tag", refName: "sdk-v0.1.0", packageVersion: "0.1.0" }, /Final release tag must be v0\.1\.0;/],
+  [{ refType: "tag", refName: "v0.1.1", packageVersion: "0.1.0" }, /Final release tag must be v0\.1\.0;/],
+  [{ refType: "tag", refName: "v0.1.0-rc", packageVersion: "0.1.0-rc" }, /must contain a stable semantic version/],
 ]) {
   test(`rejects invalid release input ${JSON.stringify(candidate)}`, () => {
-    assert.throws(() => createReleasePlan(candidate));
+    assert.throws(() => createReleasePlan(candidate), expected);
   });
 }

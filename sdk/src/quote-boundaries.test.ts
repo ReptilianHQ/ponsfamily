@@ -17,7 +17,7 @@ function pairClient(decimals = 6, approved = true) {
     if (functionName === 'previewLaunchEconomics') { expect(args?.[0]).toBe(2n); return digest; }
     if (functionName === 'pairTokenEconomics') { expect(args).toEqual([quote]); return [1_000_000n, 5_000_000n, 6]; }
     if (functionName === 'decimals') return decimals;
-    if (functionName === 'approvedPairTokens') return approved;
+    if (functionName === 'approvedPairTokens') { expect(args).toEqual([quote]); return approved; }
     if (functionName === 'canLaunch') { expect(args).toEqual([token]); return false; }
     if (functionName === 'launchEnabled') return true;
     return 100n;
@@ -31,6 +31,7 @@ describe('pair-specific launch terms', () => {
     const terms = await readLaunchTermsForPair(client, robinhoodMainnet, { launchConfigId: 2n, pairToken: quote, launcher: token });
     expect(terms).toMatchObject({ blockNumber: 123n, quoteDecimals: 6, approved: true, canLaunch: false,
       phantomQuote: 1_000_000n, graduationThreshold: 5_000_000n, expectedEconomics: digest, config });
+    expect(readContract).toHaveBeenCalledWith(expect.objectContaining({ functionName: 'previewLaunchEconomics', args: [2n, quote] }));
     expect(readContract).not.toHaveBeenCalledWith(expect.objectContaining({ functionName: 'launchConfigCount' }));
   });
   it('preserves native config economics without any ERC20 metadata read', async () => {
@@ -38,6 +39,7 @@ describe('pair-specific launch terms', () => {
     const terms = await readLaunchTermsForPair(client, robinhoodMainnet, { launchConfigId: 2n, pairToken: zeroAddress }, { blockNumber: 123n });
     expect(terms).toMatchObject({ quoteDecimals: 18, approved: true, phantomQuote: config.phantomQuote,
       graduationThreshold: config.graduationThreshold, canLaunch: undefined });
+    expect(readContract).toHaveBeenCalledWith(expect.objectContaining({ functionName: 'previewLaunchEconomics', args: [2n, zeroAddress] }));
     expect(client.getBlockNumber).not.toHaveBeenCalled();
     for (const functionName of ['decimals', 'pairTokenEconomics', 'approvedPairTokens', 'canLaunch']) {
       expect(readContract).not.toHaveBeenCalledWith(expect.objectContaining({ functionName }));

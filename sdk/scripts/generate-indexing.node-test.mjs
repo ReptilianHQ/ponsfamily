@@ -37,16 +37,23 @@ test('deterministic generation detects changed, missing and obsolete outputs wit
 });
 test('coverage, metadata, discovery and materialization references fail closed', () => {
   const original = getPonsIndexingManifest();
-  for (const mutate of [
-    m => m.catalog.pop(),
-    m => { m.catalog[0].parameters[0].name = 'missing'; },
-    m => { m.catalog[0].description = ''; },
-    m => { m.sources.find(s => s.kind === 'dynamic').registeredBy.addressParameter = 'missing'; },
-    m => { m.materializations[0].updates[0].set.curve.parameter = 'missing'; },
-    m => { m.dependencies[0].filters[0].parameter = 'missing'; },
+  validateCatalog(structuredClone(original));
+  for (const [mutate, expected] of [
+    // Removed from both lists, so only the ABI comparison can notice.
+    [m => {
+      m.catalog = m.catalog.filter(e => e.contract !== 'PonsV2Curve' || e.name !== 'CurveCompleted');
+      const curve = m.contracts.find(c => c.name === 'PonsV2Curve');
+      curve.events = curve.events.filter(name => name !== 'CurveCompleted');
+    }, /Incomplete ABI coverage: PonsV2Curve/],
+    [m => m.catalog.pop(), /Event list drift: UniswapV4PoolManager/],
+    [m => { m.catalog[0].parameters[0].name = 'missing'; }, /deep-equal[^]*missing/],
+    [m => { m.catalog[0].description = ''; }, /Missing description/],
+    [m => { m.sources.find(s => s.kind === 'dynamic').registeredBy.addressParameter = 'missing'; }, /Unknown parameter PonsV2Factory\.TokenLaunched\.missing/],
+    [m => { m.materializations[0].updates[0].set.curve.parameter = 'missing'; }, /Unknown parameter PonsV2Factory\.TokenLaunched\.missing/],
+    [m => { m.dependencies[0].filters[0].parameter = 'missing'; }, /Unknown parameter UniswapV4PoolManager\.Swap\.missing/],
   ]) {
     const manifest = structuredClone(original); mutate(manifest);
-    assert.throws(() => validateCatalog(manifest));
+    assert.throws(() => validateCatalog(manifest), expected);
   }
 });
 

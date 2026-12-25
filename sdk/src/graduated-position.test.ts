@@ -47,6 +47,11 @@ function fixture(overrides: Record<string, any> = {}) {
         if (functionName === 'positionManager' && address === deployment.contracts.locker && overrides.wrongLockerManager) return TOKEN;
         return deployment.contracts[functionName as keyof typeof deployment.contracts];
       }
+      const [target, argument] = functionName === 'getLaunchedToken' ? [deployment.contracts.factory, TOKEN]
+        : ['isLocked', 'lockedPositions'].includes(functionName) ? [deployment.contracts.locker, TOKEN]
+          : [deployment.contracts.positionManager, overrides.positionId ?? 42n];
+      assert.equal(address, target, `${functionName} contract`);
+      assert.deepEqual(call.args, [argument], `${functionName} arguments`);
       switch (functionName) {
         case 'getLaunchedToken': return { token: TOKEN, exists: true, curve: TOKEN,
           pairToken, phase: overrides.phase ?? 2, poolFee: 3000, tickSpacing: 60 };

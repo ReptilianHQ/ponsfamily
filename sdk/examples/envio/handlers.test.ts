@@ -34,8 +34,9 @@ describe('generated Pons handlers', () => {
   });
   it('retains every provenance field and lossless signed payloads with idempotent identity', () => {
     const input = event({ unsigned: 2n ** 255n, signed: -(2n ** 120n), nested: [1n] });
-    const record = normalizedEvent(input, 'UniswapV4PoolManager', 'Swap', 'Swap(bytes32,address,int128,int128,uint160,uint128,int24,uint24)');
-    expect(record).toMatchObject({ id: '4663:0xaabb:2', chainId: 4663n, blockHash: '0xaabb', blockNumber: 10n, blockTimestamp: 100n, transactionHash: '0xccdd', transactionIndex: 1n, logIndex: 2n, sourceAddress: token });
+    const signature = 'Swap(bytes32,address,int128,int128,uint160,uint128,int24,uint24)';
+    const record = normalizedEvent(input, 'UniswapV4PoolManager', 'Swap', signature);
+    expect(record).toMatchObject({ contract: 'UniswapV4PoolManager', kind: 'Swap', signature, id: '4663:0xaabb:2', chainId: 4663n, blockHash: '0xaabb', blockNumber: 10n, blockTimestamp: 100n, transactionHash: '0xccdd', transactionIndex: 1n, logIndex: 2n, sourceAddress: token });
     expect(JSON.parse(record.payload)).toEqual({ unsigned: (2n ** 255n).toString(), signed: (-(2n ** 120n)).toString(), nested: ['1'] });
     expect(normalizedEvent(input, 'x', 'y', 'z').id).toBe(record.id);
     expect(normalizedEvent({ ...input, chainId: 1 }, 'x', 'y', 'z').id).not.toBe(record.id);
@@ -71,7 +72,7 @@ describe('generated Pons handlers', () => {
     expect(ctx.PonsProtocolEvent.rows.size).toBe(0);
     await run('PonsV2MemeHook.PoolRegistered', event({ poolId: '0xaa', memecoin: token, quoteToken: curve, creator: curve }, { logIndex: 1 }), ctx);
     await run('UniswapV4PoolManager.Swap', swap, ctx);
-    expect(ctx.PonsProtocolEvent.rows.size).toBe(2);
+    expect([...ctx.PonsProtocolEvent.rows.values()].map(row => `${row.contract}.${row.kind}`)).toEqual(['PonsV2MemeHook.PoolRegistered', 'UniswapV4PoolManager.Swap']);
     await run('UniswapV4PoolManager.Swap', { ...swap, chainId: 1 }, ctx);
     expect(ctx.PonsProtocolEvent.rows.size).toBe(2);
   });
